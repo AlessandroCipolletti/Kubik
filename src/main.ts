@@ -1,10 +1,12 @@
 import "./styles.css";
 import * as THREE from "three";
+import { CubeState } from "./cube/CubeState";
 import {
-  createRandomCubeState,
+  createRandomStart,
   ensureSolverReady,
   solveCube,
 } from "./cube/solver";
+import type { Move } from "./cube/types";
 import {
   advanceIdleSpin,
   attachCubeDragControls,
@@ -35,10 +37,13 @@ pivot.add(cubeMesh.group);
 const controls = attachCubeDragControls(canvas, pivot, camera);
 const touchUi = isCoarsePointer();
 const idleSpin = prefersReducedMotion() ? 0 : touchUi ? 0.14 : 0.18;
+const SCRAMBLE_BURST_MS = 2000;
 
 let runId = 0;
 let busy = false;
 let solverReady = false;
+/** After the first solve, reshuffles animate from solved → scrambled. */
+let animateNextScramble = false;
 const clock = { t: 0 };
 
 function setStatus(text: string): void {
@@ -77,6 +82,43 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+async function playScrambleBurst(
+  state: CubeState,
+  scramble: Move[],
+  token: number,
+): Promise<boolean> {
+  const perMove = Math.max(14, SCRAMBLE_BURST_MS / Math.max(1, scramble.length));
+
+  for (const move of scramble) {
+    if (token !== runId) return false;
+    state.apply(move);
+    await cubeMesh.animateMove(move, state.cubies, {
+      durationMs: perMove,
+      rebuild: false,
+    });
+  }
+
+  cubeMesh.syncFromState(state.cubies);
+  return token === runId;
+}
+
+async function playSolution(
+  state: CubeState,
+  solution: Move[],
+  token: number,
+): Promise<number | null> {
+  let movesDone = 0;
+  for (const move of solution) {
+    if (token !== runId) return null;
+    state.apply(move);
+    await cubeMesh.animateMove(move, state.cubies);
+    movesDone += 1;
+    setMoveCount(movesDone);
+    await wait(touchUi ? 60 : 90);
+  }
+  return token === runId ? movesDone : null;
+}
+
 async function runDemo(): Promise<void> {
   if (busy) return;
   busy = true;
@@ -95,34 +137,33 @@ async function runDemo(): Promise<void> {
 
     setStatus("Shuffling…");
     setMoveCount(null);
-    await wait(200);
-    if (token !== runId) return;
 
-    const state = createRandomCubeState();
-    cubeMesh.syncFromState(state.cubies);
+    // Long scramble so the 2s burst is packed with turns (not 2–3 slow ones).
+    const { scramble } = createRandomStart({ minLength: 24, maxLength: 30 });
+    const state = new CubeState();
+
+    if (animateNextScramble) {
+      cubeMesh.syncFromState(state.cubies);
+      const ok = await playScrambleBurst(state, scramble, token);
+      if (!ok) return;
+      // Beat after the burst: idle spin only, then start solving.
+      await wait(1000);
+      if (token !== runId) return;
+    } else {
+      await wait(200);
+      if (token !== runId) return;
+      state.applySequence(scramble);
+      cubeMesh.syncFromState(state.cubies);
+      await wait(touchUi ? 500 : 700);
+      if (token !== runId) return;
+    }
 
     setStatus("Solving…");
-    setMoveCount(null);
-    await wait(80);
     if (token !== runId) return;
 
     const solution = solveCube(state);
-    await wait(touchUi ? 500 : 700);
-    if (token !== runId) return;
-
-    let movesDone = 0;
-    for (let i = 0; i < solution.length; i++) {
-      if (token !== runId) return;
-
-      const move = solution[i]!;
-      state.apply(move);
-      await cubeMesh.animateMove(move, state.cubies);
-      movesDone += 1;
-      setMoveCount(movesDone);
-      await wait(touchUi ? 60 : 90);
-    }
-
-    if (token !== runId) return;
+    const movesDone = await playSolution(state, solution, token);
+    if (movesDone === null) return;
 
     if (!state.isSolved()) {
       setStatus("Something went wrong.");
@@ -133,6 +174,7 @@ async function runDemo(): Promise<void> {
     setStatus("Solved");
     setMoveCount(movesDone);
     setReshuffleVisible(true);
+    animateNextScramble = true;
   } finally {
     if (token === runId) busy = false;
   }

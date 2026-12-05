@@ -1,6 +1,6 @@
 import Cube from "cubejs";
 import { CubeState } from "./CubeState";
-import { fromFaceletString, toFaceletString } from "./facelets";
+import { toFaceletString } from "./facelets";
 import { generateScramble } from "./scramble";
 import type { Move } from "./types";
 
@@ -48,39 +48,46 @@ function randomInt(min: number, max: number): number {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 
+export interface RandomStart {
+  state: CubeState;
+  scramble: Move[];
+}
+
+export interface RandomStartOptions {
+  /** Inclusive minimum scramble length (default 24). */
+  minLength?: number;
+  /** Inclusive maximum scramble length (default 30). */
+  maxLength?: number;
+}
+
 /**
- * Build a fresh random *legal* cube state.
+ * Build a fresh random *legal* cube state plus the scramble used to reach it.
+ * Returning the scramble lets the UI animate a reshuffle from solved.
  *
- * Important: painting stickers completely at random is unsolvable ~11/12 of
- * the time. Instead we sample a uniform-ish reachable configuration by either:
- * - a random-length scramble (many shallow/medium depths → short solutions), or
- * - a fully randomized legal state (deep → longer solutions).
- *
- * That keeps every start solvable while making solution length vary a lot.
+ * Defaults to a long scramble so the cube looks thoroughly mixed — short
+ * scrambles looked odd (a few slow turns, then a long solve).
  */
-export function createRandomCubeState(): CubeState {
+export function createRandomStart(
+  options: RandomStartOptions = {},
+): RandomStart {
   ensureSolverReady();
 
-  const roll = Math.random();
+  const minLength = options.minLength ?? 24;
+  const maxLength = Math.max(minLength, options.maxLength ?? 30);
 
-  // ~25%: fully random among all reachable positions (usually longer solves).
-  if (roll < 0.25) {
-    const random = Cube.random();
-    const state = new CubeState(fromFaceletString(random.asString()));
-    if (!state.isSolved()) return state;
-  }
-
-  // ~75%: random scramble length → colors look shuffled, solve length varies
-  // from a handful of moves up toward ~20 depending on depth.
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const length = randomInt(2, 30);
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const scramble = generateScramble(randomInt(minLength, maxLength));
     const state = new CubeState();
-    state.applySequence(generateScramble(length));
-    if (!state.isSolved()) return state;
+    state.applySequence(scramble);
+    if (!state.isSolved()) return { state, scramble };
   }
 
-  // Extremely unlikely fallback.
-  const fallback = new CubeState();
-  fallback.apply("R");
-  return fallback;
+  const scramble = generateScramble(maxLength);
+  const state = new CubeState();
+  state.applySequence(scramble);
+  return { state, scramble };
+}
+
+export function createRandomCubeState(): CubeState {
+  return createRandomStart().state;
 }

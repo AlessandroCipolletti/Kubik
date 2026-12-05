@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { layerCoord, parseMove } from "../cube/moves";
+import { layerCoord, parseMove, rotateVec } from "../cube/moves";
 import type { CubieState } from "../cube/CubeState";
 import {
   COLOR_HEX,
@@ -160,9 +160,16 @@ export class RubiksCubeMesh {
     }
   }
 
-  async animateMove(move: Move, afterCubies: CubieState[]): Promise<void> {
+  async animateMove(
+    move: Move,
+    afterCubies: CubieState[],
+    options: { durationMs?: number; rebuild?: boolean } = {},
+  ): Promise<void> {
     if (this.animating) return;
     this.animating = true;
+
+    const durationMs = options.durationMs ?? TURN_DURATION_MS;
+    const shouldRebuild = options.rebuild !== false;
 
     const { face, turns } = parseMove(move);
     const { axis, value } = layerCoord(face);
@@ -185,8 +192,9 @@ export class RubiksCubeMesh {
 
     await new Promise<void>((resolve) => {
       const tick = (now: number) => {
-        const t = Math.min(1, (now - start) / TURN_DURATION_MS);
-        pivot.setRotationFromAxisAngle(axisVec, angle * easeInOutCubic(t));
+        const t = Math.min(1, (now - start) / Math.max(1, durationMs));
+        const e = durationMs < 40 ? t : easeInOutCubic(t);
+        pivot.setRotationFromAxisAngle(axisVec, angle * e);
         if (t < 1) requestAnimationFrame(tick);
         else resolve();
       };
@@ -195,10 +203,24 @@ export class RubiksCubeMesh {
 
     for (const cubie of layer) {
       this.group.attach(cubie);
+      const grid = cubie.userData.grid as Vec3;
+      cubie.userData.grid = rotateVec(face, grid, turns);
+
+      if (!shouldRebuild) {
+        // Snap transform for the next ultra-fast turn without a full rebuild.
+        cubie.position.set(
+          Math.round(cubie.position.x / CUBIE_GAP) * CUBIE_GAP,
+          Math.round(cubie.position.y / CUBIE_GAP) * CUBIE_GAP,
+          Math.round(cubie.position.z / CUBIE_GAP) * CUBIE_GAP,
+        );
+        cubie.quaternion.normalize();
+      }
     }
     this.group.remove(pivot);
 
-    this.rebuild(afterCubies);
+    if (shouldRebuild) {
+      this.rebuild(afterCubies);
+    }
     this.animating = false;
   }
 
