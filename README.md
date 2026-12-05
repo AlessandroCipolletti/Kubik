@@ -35,7 +35,8 @@ npm run preview
 
 ## How it works
 
-1. On first load, Kociemba’s two-phase solver tables are initialized (`cube.js`).
-2. A **random legal** cube state is generated (random scramble depth and/or full legal randomization). Purely random sticker paint is skipped on purpose: only ~1/12 of those are solvable.
-3. The solver reads that state and returns whatever solution is needed. Length changes run to run (often from under 10 moves up to ~22).
-4. Each solution move is animated as a physical 90°/180° layer rotation.
+1. Pick **2×2 / 3×3 / 4×4 / 5×5** under the title (3×3 is default). Switching size restarts the demo.
+2. On first 3×3 load, Kociemba tables are initialized (`cube.js`).
+3. A **random legal** scramble is generated (including inner slices on 4×4 / 5×5).
+4. **3×3** is solved with Kociemba. **Other sizes** are solved by inverting the scramble (reliable for big cubes in a frontend-only demo).
+5. Face turns are animated in Three.js; reshuffle plays a dense 2s burst, then a short pause, then the solve.

@@ -6,7 +6,8 @@ import {
   ensureSolverReady,
   solveCube,
 } from "./cube/solver";
-import type { Move } from "./cube/types";
+import type { CubeSize, Move } from "./cube/types";
+import { CUBE_SIZES } from "./cube/types";
 import {
   advanceIdleSpin,
   attachCubeDragControls,
@@ -19,18 +20,19 @@ const canvas = document.querySelector<HTMLCanvasElement>("#scene");
 const statusEl = document.querySelector<HTMLParagraphElement>("#status");
 const movesEl = document.querySelector<HTMLParagraphElement>("#moves");
 const reshuffleBtn = document.querySelector<HTMLButtonElement>("#reshuffle");
+const sizeSwitch = document.querySelector<HTMLDivElement>("#size-switch");
 
-if (!canvas || !statusEl || !movesEl || !reshuffleBtn) {
+if (!canvas || !statusEl || !movesEl || !reshuffleBtn || !sizeSwitch) {
   throw new Error("Missing required DOM nodes.");
 }
 
-const { renderer, scene, camera, reframe } = createScene(canvas);
+const { renderer, scene, camera, reframe, setCubeScale } = createScene(canvas);
 
-/** Outer pivot: user drag + idle spin. Cube face turns stay on the inner group. */
 const pivot = new THREE.Group();
 scene.add(pivot);
 
-const cubeMesh = new RubiksCubeMesh([]);
+let cubeSize: CubeSize = 3;
+const cubeMesh = new RubiksCubeMesh(cubeSize);
 cubeMesh.group.position.y = 0.15;
 pivot.add(cubeMesh.group);
 
@@ -42,7 +44,6 @@ const SCRAMBLE_BURST_MS = 2000;
 let runId = 0;
 let busy = false;
 let solverReady = false;
-/** After the first solve, reshuffles animate from solved → scrambled. */
 let animateNextScramble = false;
 const clock = { t: 0 };
 
@@ -66,6 +67,16 @@ function setReshuffleVisible(visible: boolean): void {
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function syncSizeButtons(): void {
+  for (const btn of sizeSwitch!.querySelectorAll<HTMLButtonElement>(".size-btn")) {
+    const size = Number(btn.dataset.size) as CubeSize;
+    const active = size === cubeSize;
+    btn.classList.toggle("is-active", active);
+    if (active) btn.setAttribute("aria-current", "true");
+    else btn.removeAttribute("aria-current");
+  }
 }
 
 function frame(now: number): void {
@@ -114,7 +125,7 @@ async function playSolution(
     await cubeMesh.animateMove(move, state.cubies);
     movesDone += 1;
     setMoveCount(movesDone);
-    await wait(touchUi ? 60 : 90);
+    await wait(touchUi ? 50 : 80);
   }
   return token === runId ? movesDone : null;
 }
@@ -126,7 +137,7 @@ async function runDemo(): Promise<void> {
   setReshuffleVisible(false);
 
   try {
-    if (!solverReady) {
+    if (cubeSize === 3 && !solverReady) {
       setStatus("Preparing solver…");
       await wait(50);
       if (token !== runId) return;
@@ -138,15 +149,13 @@ async function runDemo(): Promise<void> {
     setStatus("Shuffling…");
     setMoveCount(null);
 
-    // Long scramble so the 2s burst is packed with turns (not 2–3 slow ones).
-    const { scramble } = createRandomStart({ minLength: 24, maxLength: 30 });
-    const state = new CubeState();
+    const { scramble } = createRandomStart(cubeSize);
+    const state = new CubeState(cubeSize);
 
     if (animateNextScramble) {
       cubeMesh.syncFromState(state.cubies);
       const ok = await playScrambleBurst(state, scramble, token);
       if (!ok) return;
-      // Beat after the burst: idle spin only, then start solving.
       await wait(1000);
       if (token !== runId) return;
     } else {
@@ -154,14 +163,14 @@ async function runDemo(): Promise<void> {
       if (token !== runId) return;
       state.applySequence(scramble);
       cubeMesh.syncFromState(state.cubies);
-      await wait(touchUi ? 500 : 700);
+      await wait(touchUi ? 400 : 600);
       if (token !== runId) return;
     }
 
     setStatus("Solving…");
     if (token !== runId) return;
 
-    const solution = solveCube(state);
+    const solution = solveCube(state, scramble);
     const movesDone = await playSolution(state, solution, token);
     if (movesDone === null) return;
 
@@ -180,10 +189,41 @@ async function runDemo(): Promise<void> {
   }
 }
 
+function switchSize(next: CubeSize): void {
+  if (!CUBE_SIZES.includes(next)) return;
+  if (next === cubeSize && !busy) return;
+
+  // Cancel the current run first so a finishing turn can't rebuild old cubies.
+  runId += 1;
+  busy = false;
+  animateNextScramble = false;
+
+  cubeSize = next;
+  syncSizeButtons();
+  setCubeScale(cubeSize);
+  cubeMesh.setSize(cubeSize);
+  cubeMesh.syncFromState(new CubeState(cubeSize).cubies);
+  setReshuffleVisible(false);
+  setMoveCount(null);
+  setStatus("Switching…");
+
+  void runDemo();
+}
+
 reshuffleBtn.addEventListener("click", (event) => {
   event.stopPropagation();
   void runDemo();
 });
 
+sizeSwitch.addEventListener("click", (event) => {
+  const target = (event.target as HTMLElement).closest<HTMLButtonElement>(".size-btn");
+  if (!target) return;
+  event.stopPropagation();
+  const size = Number(target.dataset.size) as CubeSize;
+  switchSize(size);
+});
+
+syncSizeButtons();
+setCubeScale(cubeSize);
 requestAnimationFrame(frame);
 void runDemo();

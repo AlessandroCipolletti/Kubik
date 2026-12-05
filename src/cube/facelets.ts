@@ -1,4 +1,5 @@
 import type { CubeState, CubieState } from "./CubeState";
+import { almostEqual } from "./moves";
 import {
   FACE_COLOR,
   type ColorName,
@@ -9,10 +10,6 @@ import {
 /** cube.js facelet order: 9 stickers per face, faces U R F D L B. */
 const FACE_ORDER: Face[] = ["U", "R", "F", "D", "L", "B"];
 
-/**
- * Sticker positions for each face, in cube.js / Singmaster order (1–9).
- * Coordinates are cubie centers in {-1,0,1}.
- */
 const FACELET_POSITIONS: Record<Face, Vec3[]> = {
   U: [
     [-1, 1, -1],
@@ -108,7 +105,6 @@ function colorSetKey(colors: ColorName[]): string {
   return [...colors].sort().join("+");
 }
 
-/** Build the solved home position lookup: color-set → home coords. */
 function buildHomeIndex(): Map<string, Vec3> {
   const map = new Map<string, Vec3>();
   for (let x = -1; x <= 1; x++) {
@@ -131,11 +127,24 @@ function buildHomeIndex(): Map<string, Vec3> {
 
 const HOME_INDEX = buildHomeIndex();
 
+function findCubie(state: CubeState, pos: Vec3): CubieState | undefined {
+  return state.cubies.find(
+    (c) =>
+      almostEqual(c.position[0], pos[0]) &&
+      almostEqual(c.position[1], pos[1]) &&
+      almostEqual(c.position[2], pos[2]),
+  );
+}
+
+/** 3×3 only — cube.js facelet string. */
 export function toFaceletString(state: CubeState): string {
+  if (state.size !== 3) {
+    throw new Error("Facelets are only defined for 3×3");
+  }
   let out = "";
   for (const face of FACE_ORDER) {
     for (const pos of FACELET_POSITIONS[face]) {
-      const cubie = state.cubieAt(pos);
+      const cubie = findCubie(state, pos);
       const color = cubie?.stickers[face];
       if (!color || color === "black") {
         throw new Error(`Missing sticker at ${posKey(pos)} face ${face}`);

@@ -1,10 +1,10 @@
-import { ALL_MOVES, type Face, type Move } from "./types";
+import type { CubeSize, Face, Move } from "./types";
+import { FACES } from "./types";
 
-function faceOf(move: Move): Face {
-  return move[0] as Face;
+function randomInt(min: number, max: number): number {
+  return min + Math.floor(Math.random() * (max - min + 1));
 }
 
-/** Opposite faces share an axis; avoid useless consecutive same-axis turns. */
 const AXIS: Record<Face, string> = {
   U: "y",
   D: "y",
@@ -14,23 +14,27 @@ const AXIS: Record<Face, string> = {
   B: "z",
 };
 
-function randomInt(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
-}
+const TURNS: Array<1 | 2 | 3> = [1, 2, 3];
 
 /**
- * Generate a fair scramble: no consecutive moves on the same face,
- * and no three moves in a row on the same axis.
+ * Fair NxN scramble: random face, depth, and turn amount.
+ * Avoids consecutive same-face moves and triple same-axis spam.
  */
-export function generateScramble(length = 25): Move[] {
+export function generateScramble(
+  size: CubeSize,
+  length = 25,
+): Move[] {
+  // 2×2 / 3×3: outer faces only. Inner slices are for 4×4 / 5×5.
+  const maxDepth = size <= 3 ? 0 : Math.floor((size - 1) / 2);
   const moves: Move[] = [];
   let lastFace: Face | null = null;
   let lastAxis: string | null = null;
   let sameAxisStreak = 0;
 
   while (moves.length < length) {
-    const candidate = ALL_MOVES[Math.floor(Math.random() * ALL_MOVES.length)]!;
-    const face = faceOf(candidate);
+    const face = FACES[randomInt(0, FACES.length - 1)]!;
+    const depth = randomInt(0, maxDepth);
+    const turns = TURNS[randomInt(0, TURNS.length - 1)]!;
     const axis = AXIS[face];
 
     if (face === lastFace) continue;
@@ -38,7 +42,7 @@ export function generateScramble(length = 25): Move[] {
     const nextStreak = axis === lastAxis ? sameAxisStreak + 1 : 1;
     if (nextStreak >= 3) continue;
 
-    moves.push(candidate);
+    moves.push({ face, depth, turns });
     lastFace = face;
     sameAxisStreak = nextStreak;
     lastAxis = axis;
@@ -47,10 +51,37 @@ export function generateScramble(length = 25): Move[] {
   return moves;
 }
 
-/** Random-length WCA-style scramble (typically 18–28 moves). */
 export function generateRandomScramble(
+  size: CubeSize,
   minLength = 18,
   maxLength = 28,
 ): Move[] {
-  return generateScramble(randomInt(minLength, maxLength));
+  return generateScramble(size, randomInt(minLength, maxLength));
+}
+
+/**
+ * Scramble length aimed at near-max demo difficulty (HTM / OBTM).
+ *
+ * - 2×2: God's number = 11 (HTM)
+ * - 3×3: thoroughly mixed; Kociemba still finishes near God's number 20
+ * - 4×4: near OBTM upper bound 54 (lower bound 35)
+ * - 5×5: near OBTM upper bound 130 (lower bound 52)
+ *
+ * For 2×2 / 4×4 / 5×5 the solver undoes this sequence, so these
+ * lengths are also the visible solve lengths.
+ */
+export function scrambleLengthForBurst(size: CubeSize): {
+  min: number;
+  max: number;
+} {
+  switch (size) {
+    case 2:
+      return { min: 11, max: 11 };
+    case 3:
+      return { min: 25, max: 30 };
+    case 4:
+      return { min: 52, max: 54 };
+    case 5:
+      return { min: 124, max: 130 };
+  }
 }

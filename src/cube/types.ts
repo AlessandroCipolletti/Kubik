@@ -1,25 +1,17 @@
 /** Face axes: +X right, +Y up, +Z toward camera (front). */
 export type Face = "U" | "D" | "L" | "R" | "F" | "B";
 
-export type Move =
-  | "U"
-  | "U'"
-  | "U2"
-  | "D"
-  | "D'"
-  | "D2"
-  | "L"
-  | "L'"
-  | "L2"
-  | "R"
-  | "R'"
-  | "R2"
-  | "F"
-  | "F'"
-  | "F2"
-  | "B"
-  | "B'"
-  | "B2";
+export type CubeSize = 2 | 3 | 4 | 5;
+
+export const CUBE_SIZES: CubeSize[] = [2, 3, 4, 5];
+
+/** One layer turn on an NxN cube. depth 0 = outer face. */
+export interface Move {
+  face: Face;
+  depth: number;
+  /** Quarter-turns: 1 = CW, 2 = 180, 3 = CCW. */
+  turns: 1 | 2 | 3;
+}
 
 export type ColorName =
   | "white"
@@ -60,23 +52,19 @@ export const COLOR_HEX: Record<ColorName, number> = {
   black: 0x12151c,
 };
 
-export const ALL_MOVES: Move[] = [
-  "U",
-  "U'",
-  "U2",
-  "D",
-  "D'",
-  "D2",
-  "L",
-  "L'",
-  "L2",
-  "R",
-  "R'",
-  "R2",
-  "F",
-  "F'",
-  "F2",
-  "B",
-  "B'",
-  "B2",
-];
+export const FACES: Face[] = ["U", "D", "L", "R", "F", "B"];
+
+/** Grid coordinates for an N×N×N cube, centered on the origin. */
+export function gridCoords(size: CubeSize): number[] {
+  const coords: number[] = [];
+  for (let i = 0; i < size; i++) {
+    coords.push(i - (size - 1) / 2);
+  }
+  return coords;
+}
+
+export function formatMove(move: Move): string {
+  const suffix = move.turns === 2 ? "2" : move.turns === 3 ? "'" : "";
+  const depth = move.depth === 0 ? "" : String(move.depth + 1);
+  return `${depth}${move.face}${suffix}`;
+}

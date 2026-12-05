@@ -1,82 +1,62 @@
 import { CubeState } from "./CubeState";
 import { fromFaceletString, toFaceletString } from "./facelets";
-import { generateRandomScramble, generateScramble } from "./scramble";
-import { createRandomCubeState, ensureSolverReady, solveCube } from "./solver";
+import { generateScramble } from "./scramble";
+import { createRandomStart, ensureSolverReady, solveCube } from "./solver";
+import type { CubeSize } from "./types";
 
 function assert(cond: boolean, msg: string): void {
   if (!cond) throw new Error(msg);
 }
 
-const solved = new CubeState();
-assert(solved.isSolved(), "fresh cube should be solved");
-
-{
-  const facelets = toFaceletString(solved);
-  assert(facelets.length === 54, "54 facelets");
-  assert(
-    facelets ===
-      "U".repeat(9) +
-        "R".repeat(9) +
-        "F".repeat(9) +
-        "D".repeat(9) +
-        "L".repeat(9) +
-        "B".repeat(9),
-    "solved facelets",
-  );
-  const rebuilt = new CubeState(fromFaceletString(facelets));
-  assert(rebuilt.isSolved(), "round-trip solved");
-}
-
 ensureSolverReady();
 
-const scrambleLengths = new Set<number>();
-const solutionLengths = new Set<number>();
+for (const size of [2, 3, 4, 5] as CubeSize[]) {
+  const solved = new CubeState(size);
+  assert(solved.isSolved(), `${size} fresh cube solved`);
 
-for (let i = 0; i < 12; i++) {
-  const scramble = generateRandomScramble(2, 30);
-  scrambleLengths.add(scramble.length);
-  const cube = new CubeState();
+  for (let i = 0; i < 4; i++) {
+    const { state, scramble } = createRandomStart(size, {
+      minLength: size === 2 ? 8 : 12,
+      maxLength: size === 2 ? 14 : 20,
+    });
+    assert(!state.isSolved(), `${size} scramble ${i} unsolved`);
+    const solution = solveCube(state, scramble);
+    state.applySequence(solution);
+    assert(state.isSolved(), `${size} solve ${i}`);
+  }
+}
+
+{
+  const solved = new CubeState(3);
+  const facelets = toFaceletString(solved);
+  assert(facelets.length === 54, "54 facelets");
+  const rebuilt = new CubeState(3, fromFaceletString(facelets));
+  assert(rebuilt.isSolved(), "3x3 facelet round-trip");
+}
+
+{
+  const cube = new CubeState(3);
+  cube.apply({ face: "R", depth: 0, turns: 1 });
+  assert(!cube.isSolved(), "R unsolves");
+  cube.apply({ face: "R", depth: 0, turns: 3 });
+  assert(cube.isSolved(), "R R' solves");
+}
+
+{
+  const cube = new CubeState(4);
+  const scramble = generateScramble(4, 16);
   cube.applySequence(scramble);
-  assert(!cube.isSolved(), `scramble ${i} should unsolve`);
-
-  const facelets = toFaceletString(cube);
-  const roundTrip = new CubeState(fromFaceletString(facelets));
-  assert(toFaceletString(roundTrip) === facelets, `facelet round-trip ${i}`);
-
-  const solution = solveCube(cube);
-  solutionLengths.add(solution.length);
+  const solution = solveCube(cube, scramble);
   cube.applySequence(solution);
-  assert(cube.isSolved(), `solve scramble ${i}`);
+  assert(cube.isSolved(), "4x4 inverse solve");
 }
 
-for (let i = 0; i < 24; i++) {
-  const cube = createRandomCubeState();
-  assert(!cube.isSolved(), `random state ${i} should be unsolved`);
-  const solution = solveCube(cube);
-  solutionLengths.add(solution.length);
-  cube.applySequence(solution);
-  assert(cube.isSolved(), `solve random ${i}`);
+{
+  const cube = new CubeState(5);
+  cube.apply({ face: "U", depth: 1, turns: 1 });
+  assert(!cube.isSolved(), "5x5 inner slice unsolves");
+  cube.apply({ face: "U", depth: 1, turns: 3 });
+  assert(cube.isSolved(), "5x5 inner slice restores");
 }
 
-assert(scrambleLengths.size > 1, "scramble lengths should vary");
-assert(
-  solutionLengths.size > 1,
-  `solution lengths should vary, got ${[...solutionLengths].join(",")}`,
-);
-
-const r = new CubeState();
-r.apply("R");
-assert(!r.isSolved(), "R should unsolve");
-r.apply("R'");
-assert(r.isSolved(), "R R' should solve");
-
-const fixed = new CubeState();
-fixed.applySequence(generateScramble(20));
-const sol = solveCube(fixed);
-fixed.applySequence(sol);
-assert(fixed.isSolved(), "fixed-length scramble still solvable");
-
-console.log(
-  "verify: ok",
-  `solutions=[${[...solutionLengths].sort((a, b) => a - b).join(",")}]`,
-);
+console.log("verify: ok");

@@ -11,8 +11,11 @@ export interface SceneBundle {
   camera: THREE.PerspectiveCamera;
   /** Call after adding the cube if you need an immediate reframe. */
   reframe: () => void;
+  setCubeScale: (size: number) => void;
   dispose: () => void;
 }
+
+let cubeScale = 3;
 
 function fitCamera(camera: THREE.PerspectiveCamera, width: number, height: number): void {
   const aspect = width / Math.max(height, 1);
@@ -42,8 +45,10 @@ function fitCamera(camera: THREE.PerspectiveCamera, width: number, height: numbe
     targetY = 0.1;
   }
 
+  // Larger NxN cubes keep a ~3-unit footprint, but pull back slightly for clarity.
+  distance *= 0.92 + cubeScale * 0.03;
+
   camera.fov = fov;
-  // Keep the familiar three-quarter angle while scaling distance.
   const dir = new THREE.Vector3(0.58, 0.44, 0.68).normalize();
   camera.position.copy(dir.multiplyScalar(distance));
   camera.lookAt(0, targetY, 0);
@@ -122,6 +127,10 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
     scene,
     camera,
     reframe,
+    setCubeScale: (size: number) => {
+      cubeScale = size;
+      reframe();
+    },
     dispose: () => {
       stopViewport();
       renderer.dispose();

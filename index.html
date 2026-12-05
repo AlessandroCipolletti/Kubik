@@ -23,6 +23,14 @@
       <canvas id="scene"></canvas>
       <header class="hud">
         <p class="brand">Kubik</p>
+        <div class="size-switch" id="size-switch" role="group" aria-label="Cube size">
+          <button type="button" class="size-btn" data-size="2">2×2</button>
+          <button type="button" class="size-btn is-active" data-size="3" aria-current="true">
+            3×3
+          </button>
+          <button type="button" class="size-btn" data-size="4">4×4</button>
+          <button type="button" class="size-btn" data-size="5">5×5</button>
+        </div>
         <div class="status-row">
           <p class="status" id="status">Loading…</p>
           <p class="moves" id="moves" hidden></p>

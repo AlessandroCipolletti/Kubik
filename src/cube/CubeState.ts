@@ -1,18 +1,24 @@
-import { faceAxis, layerCoord, parseMove, rotateVec } from "./moves";
+import {
+  almostEqual,
+  faceAxis,
+  faceAxisIndex,
+  layerValue,
+  rotateVec,
+  roundVec,
+} from "./moves";
 import {
   FACE_COLOR,
+  gridCoords,
   type ColorName,
+  type CubeSize,
   type Face,
   type Move,
   type Vec3,
 } from "./types";
 
 export interface CubieState {
-  /** Current grid position in {-1,0,1}^3 */
   position: Vec3;
-  /** Home/solved position — identity of this piece */
   home: Vec3;
-  /** Mapping from current world direction to sticker color */
   stickers: Partial<Record<Face, ColorName>>;
 }
 
@@ -20,36 +26,43 @@ function key(v: Vec3): string {
   return `${v[0]},${v[1]},${v[2]}`;
 }
 
-function roundVec(v: Vec3): Vec3 {
-  return [Math.round(v[0]), Math.round(v[1]), Math.round(v[2])];
-}
-
 function directionToFace(dir: Vec3): Face | null {
   const [x, y, z] = dir;
-  if (x === 1 && y === 0 && z === 0) return "R";
-  if (x === -1 && y === 0 && z === 0) return "L";
-  if (x === 0 && y === 1 && z === 0) return "U";
-  if (x === 0 && y === -1 && z === 0) return "D";
-  if (x === 0 && y === 0 && z === 1) return "F";
-  if (x === 0 && y === 0 && z === -1) return "B";
+  if (almostEqual(x, 1) && almostEqual(y, 0) && almostEqual(z, 0)) return "R";
+  if (almostEqual(x, -1) && almostEqual(y, 0) && almostEqual(z, 0)) return "L";
+  if (almostEqual(x, 0) && almostEqual(y, 1) && almostEqual(z, 0)) return "U";
+  if (almostEqual(x, 0) && almostEqual(y, -1) && almostEqual(z, 0)) return "D";
+  if (almostEqual(x, 0) && almostEqual(y, 0) && almostEqual(z, 1)) return "F";
+  if (almostEqual(x, 0) && almostEqual(y, 0) && almostEqual(z, -1)) return "B";
   return null;
 }
 
-function createSolvedCubies(): CubieState[] {
+function createSolvedCubies(size: CubeSize): CubieState[] {
+  const coords = gridCoords(size);
+  const max = coords[coords.length - 1]!;
+  const min = coords[0]!;
   const cubies: CubieState[] = [];
 
-  for (let x = -1; x <= 1; x++) {
-    for (let y = -1; y <= 1; y++) {
-      for (let z = -1; z <= 1; z++) {
-        if (x === 0 && y === 0 && z === 0) continue;
+  for (const x of coords) {
+    for (const y of coords) {
+      for (const z of coords) {
+        // Skip internal pieces with no stickers (pure core for odd sizes).
+        const onSkin =
+          almostEqual(x, min) ||
+          almostEqual(x, max) ||
+          almostEqual(y, min) ||
+          almostEqual(y, max) ||
+          almostEqual(z, min) ||
+          almostEqual(z, max);
+        if (!onSkin) continue;
 
         const stickers: Partial<Record<Face, ColorName>> = {};
-        if (x === 1) stickers.R = FACE_COLOR.R;
-        if (x === -1) stickers.L = FACE_COLOR.L;
-        if (y === 1) stickers.U = FACE_COLOR.U;
-        if (y === -1) stickers.D = FACE_COLOR.D;
-        if (z === 1) stickers.F = FACE_COLOR.F;
-        if (z === -1) stickers.B = FACE_COLOR.B;
+        if (almostEqual(x, max)) stickers.R = FACE_COLOR.R;
+        if (almostEqual(x, min)) stickers.L = FACE_COLOR.L;
+        if (almostEqual(y, max)) stickers.U = FACE_COLOR.U;
+        if (almostEqual(y, min)) stickers.D = FACE_COLOR.D;
+        if (almostEqual(z, max)) stickers.F = FACE_COLOR.F;
+        if (almostEqual(z, min)) stickers.B = FACE_COLOR.B;
 
         cubies.push({
           position: [x, y, z],
@@ -64,14 +77,17 @@ function createSolvedCubies(): CubieState[] {
 }
 
 export class CubeState {
+  readonly size: CubeSize;
   cubies: CubieState[];
 
-  constructor(cubies?: CubieState[]) {
-    this.cubies = cubies ?? createSolvedCubies();
+  constructor(size: CubeSize = 3, cubies?: CubieState[]) {
+    this.size = size;
+    this.cubies = cubies ?? createSolvedCubies(size);
   }
 
   clone(): CubeState {
     return new CubeState(
+      this.size,
       this.cubies.map((c) => ({
         position: [...c.position] as Vec3,
         home: [...c.home] as Vec3,
@@ -81,13 +97,14 @@ export class CubeState {
   }
 
   apply(move: Move): void {
-    const { face, turns } = parseMove(move);
-    const { axis, value } = layerCoord(face);
+    const { face, turns } = move;
+    const { axis } = faceAxisIndex(face);
+    const value = layerValue(this.size, move);
 
     for (const cubie of this.cubies) {
-      if (cubie.position[axis] !== value) continue;
+      if (!almostEqual(cubie.position[axis], value)) continue;
 
-      cubie.position = roundVec(rotateVec(face, cubie.position, turns));
+      cubie.position = roundVec(rotateVec(face, cubie.position, turns), this.size);
 
       const nextStickers: Partial<Record<Face, ColorName>> = {};
       for (const [faceKey, color] of Object.entries(cubie.stickers) as [
