@@ -46,7 +46,7 @@ function fitCamera(camera: THREE.PerspectiveCamera, width: number, height: numbe
   }
 
   // Larger NxN cubes keep a ~3-unit footprint, but pull back slightly for clarity.
-  distance *= 0.92 + cubeScale * 0.03;
+  distance *= 0.9 + cubeScale * 0.035;
 
   camera.fov = fov;
   const dir = new THREE.Vector3(0.58, 0.44, 0.68).normalize();

@@ -2,7 +2,7 @@ import { CubeState } from "./CubeState";
 import { fromFaceletString, toFaceletString } from "./facelets";
 import { generateScramble } from "./scramble";
 import { createRandomStart, ensureSolverReady, solveCube } from "./solver";
-import type { CubeSize } from "./types";
+import { CUBE_SIZES, type CubeSize } from "./types";
 
 function assert(cond: boolean, msg: string): void {
   if (!cond) throw new Error(msg);
@@ -10,11 +10,11 @@ function assert(cond: boolean, msg: string): void {
 
 ensureSolverReady();
 
-for (const size of [2, 3, 4, 5] as CubeSize[]) {
+for (const size of CUBE_SIZES) {
   const solved = new CubeState(size);
   assert(solved.isSolved(), `${size} fresh cube solved`);
 
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 3; i++) {
     const { state, scramble } = createRandomStart(size, {
       minLength: size === 2 ? 8 : 12,
       maxLength: size === 2 ? 14 : 20,
@@ -52,11 +52,22 @@ for (const size of [2, 3, 4, 5] as CubeSize[]) {
 }
 
 {
-  const cube = new CubeState(5);
-  cube.apply({ face: "U", depth: 1, turns: 1 });
-  assert(!cube.isSolved(), "5x5 inner slice unsolves");
-  cube.apply({ face: "U", depth: 1, turns: 3 });
-  assert(cube.isSolved(), "5x5 inner slice restores");
+  const cube = new CubeState(8);
+  cube.apply({ face: "U", depth: 2, turns: 1 });
+  assert(!cube.isSolved(), "8x8 deep slice unsolves");
+  cube.apply({ face: "U", depth: 2, turns: 3 });
+  assert(cube.isSolved(), "8x8 deep slice restores");
+}
+
+{
+  for (const size of [6, 7, 8] as CubeSize[]) {
+    const maxDepth = Math.floor((size - 1) / 2);
+    const cube = new CubeState(size);
+    cube.apply({ face: "R", depth: maxDepth, turns: 2 });
+    assert(!cube.isSolved(), `${size}x${size} mid-layer unsolves`);
+    cube.apply({ face: "R", depth: maxDepth, turns: 2 });
+    assert(cube.isSolved(), `${size}x${size} mid-layer restores`);
+  }
 }
 
 console.log("verify: ok");

@@ -104,8 +104,8 @@ function metricsForSize(size: CubeSize): CubieMetrics {
     cubieSize,
     stickerSize: cubieSize * 0.85,
     stickerLift: cubieSize * 0.502,
-    cubieRadius: Math.min(0.1, cubieSize * 0.12),
-    stickerRadius: Math.min(0.1, cubieSize * 0.12),
+    cubieRadius: Math.min(0.08, cubieSize * 0.12),
+    stickerRadius: Math.min(0.08, cubieSize * 0.12),
   };
 }
 
@@ -133,11 +133,13 @@ export class RubiksCubeMesh {
     this.bodyGeo?.dispose();
     this.stickerGeo?.dispose();
     const { cubieSize, cubieRadius, stickerSize, stickerRadius } = this.metrics;
+    // Fewer bevel segments on big cubes keeps 6×6–8×8 interactive.
+    const segments = size >= 7 ? 1 : size >= 5 ? 2 : 3;
     this.bodyGeo = new RoundedBoxGeometry(
       cubieSize,
       cubieSize,
       cubieSize,
-      3,
+      segments,
       cubieRadius,
     );
     this.stickerGeo = createRoundedStickerGeometry(stickerSize, stickerRadius);
@@ -176,8 +178,9 @@ export class RubiksCubeMesh {
   private createCubie(stickers: Partial<Record<Face, ColorName>>): THREE.Group {
     const cubie = new THREE.Group();
     const body = new THREE.Mesh(this.bodyGeo!, plasticMat);
-    body.castShadow = true;
-    body.receiveShadow = true;
+    const useShadows = this.size <= 5;
+    body.castShadow = useShadows;
+    body.receiveShadow = useShadows;
     cubie.add(body);
 
     for (const [face, color] of Object.entries(stickers) as [Face, ColorName][]) {
@@ -193,7 +196,7 @@ export class RubiksCubeMesh {
       );
       sticker.position.copy(position);
       sticker.rotation.copy(rotation);
-      sticker.castShadow = true;
+      sticker.castShadow = useShadows;
       cubie.add(sticker);
     }
 

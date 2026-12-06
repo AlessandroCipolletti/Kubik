@@ -35,8 +35,8 @@ npm run preview
 
 ## How it works
 
-1. Pick **2×2 / 3×3 / 4×4 / 5×5** under the title (3×3 is default). Switching size restarts the demo.
+1. Pick **2×2 … 8×8** under the title (3×3 is default). Switching size restarts the demo.
 2. On first 3×3 load, Kociemba tables are initialized (`cube.js`).
-3. A **random legal** scramble is generated (including inner slices on 4×4 / 5×5).
+3. A **random legal** scramble is generated near each size’s known max-move bound (inner slices on 4×4+).
 4. **3×3** is solved with Kociemba. **Other sizes** are solved by inverting the scramble (reliable for big cubes in a frontend-only demo).
-5. Face turns are animated in Three.js; reshuffle plays a dense 2s burst, then a short pause, then the solve.
+5. Face turns are animated in Three.js; reshuffle plays a dense scramble burst, then a short pause, then the solve (pacing scales with move count).

@@ -24,7 +24,7 @@ export function generateScramble(
   size: CubeSize,
   length = 25,
 ): Move[] {
-  // 2×2 / 3×3: outer faces only. Inner slices are for 4×4 / 5×5.
+  // 2×2 / 3×3: outer faces only. Larger cubes use inner slices.
   const maxDepth = size <= 3 ? 0 : Math.floor((size - 1) / 2);
   const moves: Move[] = [];
   let lastFace: Face | null = null;
@@ -60,15 +60,18 @@ export function generateRandomScramble(
 }
 
 /**
- * Scramble length aimed at near-max demo difficulty (HTM / OBTM).
+ * Scramble length aimed at near-max demo difficulty.
+ *
+ * Move model ≈ single-slice turn metric (SSTM): one layer at one depth.
  *
  * - 2×2: God's number = 11 (HTM)
  * - 3×3: thoroughly mixed; Kociemba still finishes near God's number 20
- * - 4×4: near OBTM upper bound 54 (lower bound 35)
- * - 5×5: near OBTM upper bound 130 (lower bound 52)
+ * - 4×4: near OBTM upper bound 54
+ * - 5×5: near OBTM upper bound 130
+ * - 6×6 / 7×7 / 8×8: near published SSTM upper bounds (412 / 490 / 723)
  *
- * For 2×2 / 4×4 / 5×5 the solver undoes this sequence, so these
- * lengths are also the visible solve lengths.
+ * For non-3×3 the solver undoes this sequence, so these lengths are also
+ * the visible solve lengths.
  */
 export function scrambleLengthForBurst(size: CubeSize): {
   min: number;
@@ -83,5 +86,11 @@ export function scrambleLengthForBurst(size: CubeSize): {
       return { min: 52, max: 54 };
     case 5:
       return { min: 124, max: 130 };
+    case 6:
+      return { min: 390, max: 412 };
+    case 7:
+      return { min: 468, max: 490 };
+    case 8:
+      return { min: 690, max: 723 };
   }
 }
