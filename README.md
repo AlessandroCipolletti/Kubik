@@ -4,6 +4,8 @@ A frontend-only demo: a 3D Rubik’s cube that scrambles itself, then solves wit
 
 Built with TypeScript, Vite, and Three.js. No backend; the production build is static files you can host anywhere.
 
+![Kubik in the browser — 3×3 cube mid-solve](./docs/screenshot.png)
+
 ## Local
 
 ```bash
